@@ -6,8 +6,11 @@ import httpx
 from cloudflare import Cloudflare
 
 from starknet_py.hash.utils import message_signature
+from dotenv import load_dotenv 
 
-STARKNET_PRIVATE_KEY_STR = os.environ.get("STARKNET_PRIVATE_KEY")
+load_dotenv()
+
+STARKNET_PRIVATE_KEY_STR = os.getenv("STARKNET_PRIVATE_KEY")
 
 if not STARKNET_PRIVATE_KEY_STR:
     raise ValueError("No starknet private key.")
@@ -15,85 +18,73 @@ if not STARKNET_PRIVATE_KEY_STR:
 STARKNET_PRIVATE_KEY = int(STARKNET_PRIVATE_KEY_STR, 16)
 
 
-async def process_task(task_id: str, api_endpoint: str):
+async def process_task(task_id: str, api_endpoint: str, callback_webhook: str, payload: dict):
     """Process DNS update task"""
     # Get task details from API
     async with httpx.AsyncClient() as client:
-        # Get task details
-        task_response = await client.get(f"{api_endpoint}/internal/tasks/{task_id}")
-        task = task_response.json()
-        
         # Get domain credentials (encrypted)
-        domain_response = await client.get(
-            f"{api_endpoint}/internal/domains/{task['domain_id']}",
-            headers={"X-Agent-Signature": sign_request()["X-Agent-Signature"]}
+        _response = await client.get(
+            f"{api_endpoint}/workers/internal/tasks/cred/{task_id}",
+            headers={"X-Worker-Signature": sign_request()["X-Worker-Signature"]}
         )
-        domain = domain_response.json()
+        encrypted_credentials = _response.json()
     
-    # Decrypt credentials
-    credentials = decrypt_credentials(domain['api_credentials'])
-    
-    # Update DNS based on provider
-    if domain['dns_provider'] == 'cloudflare':
-        await update_cloudflare(
-            credentials,
-            task['subdomain'], # TODO: incorrect task key
-            task['dns_records']
+        # Decrypt credentials
+        # credentials = decrypt_credentials(encrypted_credentials)
+        credentials = encrypted_credentials
+        print('credentials', credentials)
+        
+        # Update DNS based on provider
+        if payload['dns_provider'] == 'cloudflare':
+            await update_cloudflare(
+                credentials,
+                payload
+            )
+        elif payload['dns_provider'] == 'route53':
+            await update_route53(
+                credentials,
+                payload
+            )
+        
+        # Mark task complete
+        await client.post(
+            f"{callback_webhook}",
+            headers={"X-Worker-Signature": sign_request()["X-Worker-Signature"]},
+            json={
+                "proof": {
+                    "verified": True
+                    }
+                }
         )
-    elif domain['dns_provider'] == 'route53':
-        await update_route53(
-            credentials,
-            task['subdomain'],
-            task['dns_records']
-        )
-    
-    # Mark task complete
-    await client.post(
-        f"{api_endpoint}/api/v1/agents/tasks/{task_id}/complete",
-        json={
-            "proof": {"verified": True},
-            "agent_signature": sign_request()
-        }
-    )
 
-async def update_cloudflare(creds, subdomain, records):
+async def update_cloudflare(creds, payload):
     """Update Cloudflare DNS"""
     cf = Cloudflare(api_token=creds['api_token'])
-    zone_id = creds['zone_id']
+    pass
     
-    for record in records:
-        cf.dns.records.create(
-            zone_id=zone_id,
-            name=subdomain,
-            type=record['type'],
-            content=record['value'],
-            ttl=record.get('ttl', 300)
-        )
+    # for record in records:
+    #     cf.dns.records.create(
+    #         zone_id=zone_id,
+    #         name=subdomain,
+    #         type=record['type'],
+    #         content=record['value'],
+    #         ttl=record.get('ttl', 300)
+    #     )
 
 
-async def update_route53(creds, subdomain, records):
+async def update_route53(creds, payload):
     """Update Route53 DNS"""
-    cf = Cloudflare(api_token=creds['api_token'])
-    zone_id = creds['zone_id']
-    
-    for record in records:
-        cf.dns.records.create(
-            zone_id=zone_id,
-            name=subdomain,
-            type=record['type'],
-            content=record['value'],
-            ttl=record.get('ttl', 300)
-        )
+    pass
 
 async def register_on_chain():
     """Register agent on Starknet"""
     # Call contract to register
     pass
 
-def decrypt_credentials(cipher: str):
-    return ''
+def decrypt_credentials(cipher: dict):
+    return cipher
 
-def sign_request(method: str = "GET", path: str = "", body: str = "", timestamp: Optional[int] = None) -> Dict[str, str]:
+def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optional[int]=None) -> Dict[str, str]:
     """
     Create a signature for API requests using Starknet ECDSA
     
@@ -128,10 +119,10 @@ def sign_request(method: str = "GET", path: str = "", body: str = "", timestamp:
     signature = f"{r:064x}{s:064x}"  # 64 hex chars each for r and s
     
     return {
-        # "X-Agent-Address": address, # TODO: verify that i don't need this
-        "X-Agent-Timestamp": str(timestamp),
-        "X-Agent-Signature": signature,
-        # "X-Agent-Public-Key": str(self.public_key) # TODO: verify that i don't need this
+        # "X-Worker-Address": address, # TODO: verify that i don't need this
+        "X-Worker-Timestamp": str(timestamp),
+        "X-Worker-Signature": signature,
+        # "X-Worker-Public-Key": str(self.public_key) # TODO: verify that i don't need this
     }
 
 def _hash_message(message: str) -> int:

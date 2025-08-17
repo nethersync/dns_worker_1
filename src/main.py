@@ -19,7 +19,7 @@ app = FastAPI(
     middleware=middleware
 )
 
-app.include_router(router, prefix="/worker/")
+app.include_router(router, prefix="/worker")
 
 # Health check endpoint
 @app.get("/health", include_in_schema=False)
