@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.env
+venv/
+.venv/
+env/
+venv.bak/
+.idea/
+*.DS_Store
+.pytest_cache/
+
+# IDE / OS specific
+.vscode/
+*.swp
+*~
+.project
+.classpath
+.c9/
+*.launch
+.sublime-project
+.sublime-workspace
+*.orig 
