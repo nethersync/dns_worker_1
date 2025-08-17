@@ -15,14 +15,15 @@ dependencies = [
 ]
 
 [tool.poetry]
-packages = [{include = "dns_worker_1", from = "src"}]
+packages = [{include = "src"}]
 
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
-# Optional dependency groups for cloud providers
+
+[tool.poetry.group.dev.dependencies]
 poethepoet = "^0.34.0"
 
 [tool.poe.tasks]
