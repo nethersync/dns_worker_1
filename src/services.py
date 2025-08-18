@@ -60,20 +60,13 @@ async def process_task(task_id: str, api_endpoint: str, callback_webhook: str, p
 async def update_cloudflare(creds, payload):
     """Update Cloudflare DNS"""
     cf = Cloudflare(api_token=creds['api_token'])
+    # TODO:
     pass
-    
-    # for record in records:
-    #     cf.dns.records.create(
-    #         zone_id=zone_id,
-    #         name=subdomain,
-    #         type=record['type'],
-    #         content=record['value'],
-    #         ttl=record.get('ttl', 300)
-    #     )
 
 
 async def update_route53(creds, payload):
     """Update Route53 DNS"""
+    # TODO:
     pass
 
 async def register_on_chain():
@@ -82,6 +75,7 @@ async def register_on_chain():
     pass
 
 def decrypt_credentials(cipher: dict):
+    # TODO:
     return cipher
 
 def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optional[int]=None) -> Dict[str, str]:
