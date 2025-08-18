@@ -11,20 +11,24 @@ from dotenv import load_dotenv
 load_dotenv()
 
 STARKNET_PRIVATE_KEY_STR = os.getenv("STARKNET_PRIVATE_KEY")
+HUB_API_URL = os.getenv("HUB_API_URL")
 
 if not STARKNET_PRIVATE_KEY_STR:
     raise ValueError("No starknet private key.")
 
+if not HUB_API_URL:
+    raise ValueError("Hub API URL hasn't been defined.")
+
 STARKNET_PRIVATE_KEY = int(STARKNET_PRIVATE_KEY_STR, 16)
 
 
-async def process_task(task_id: str, api_endpoint: str, callback_webhook: str, payload: dict):
+async def process_task(task_id: str, callback_webhook: str, payload: dict):
     """Process DNS update task"""
     # Get task details from API
     async with httpx.AsyncClient() as client:
         # Get domain credentials (encrypted)
         _response = await client.get(
-            f"{api_endpoint}/workers/internal/tasks/cred/{task_id}",
+            f"{HUB_API_URL}/workers/internal/tasks/cred/{task_id}",
             headers={"X-Worker-Signature": sign_request()["X-Worker-Signature"]}
         )
         encrypted_credentials = _response.json()

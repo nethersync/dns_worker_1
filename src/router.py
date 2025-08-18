@@ -8,7 +8,6 @@ router = APIRouter()
 
 class TaskRequest(BaseModel):
     task_id: str
-    endpoint: str
     webhook_callback_url: str
     dns_config: dict
 
@@ -16,9 +15,9 @@ class TaskRequest(BaseModel):
 async def receive_task(task: TaskRequest):
     """Receive new task from API"""
     try:
-        asyncio.create_task(process_task(task.task_id, task.endpoint, task.webhook_callback_url, task.dns_config))
+        asyncio.create_task(process_task(task.task_id, task.webhook_callback_url, task.dns_config))
         return {"status": "accepted"}
     except:
-        Exception("Something went wrong")
+        raise Exception("Something went wrong")
 
 
