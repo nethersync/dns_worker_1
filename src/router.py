@@ -14,6 +14,7 @@ class TaskRequest(BaseModel):
 @router.post("/add")
 async def receive_task(task: TaskRequest):
     """Receive new task from API"""
+    # TODO: add authorization, the endpoint is completely open.
     try:
         asyncio.create_task(process_task(task.task_id, task.webhook_callback_url, task.dns_config))
         return {"status": "accepted"}

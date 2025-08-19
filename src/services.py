@@ -5,16 +5,20 @@ from typing import Optional, Dict
 import httpx
 from cloudflare import Cloudflare
 
-from starknet_py.hash.utils import message_signature
+from starknet_py.hash.utils import message_signature, private_to_stark_key
 from dotenv import load_dotenv 
 
 load_dotenv()
 
 STARKNET_PRIVATE_KEY_STR = os.getenv("STARKNET_PRIVATE_KEY")
+STARKNET_ADDRESS = os.getenv("STARKNET_ADDRESS")
 HUB_API_URL = os.getenv("HUB_API_URL")
 
 if not STARKNET_PRIVATE_KEY_STR:
     raise ValueError("No starknet private key.")
+
+if not STARKNET_ADDRESS:
+    raise ValueError("No corresponding starknet address.")
 
 if not HUB_API_URL:
     raise ValueError("Hub API URL hasn't been defined.")
@@ -49,11 +53,22 @@ async def process_task(task_id: str, callback_webhook: str, payload: dict):
                 credentials,
                 payload
             )
+
+        sign_request_result = sign_request(method='POST')
+
+        auth_headers = {
+            "X-Worker-Signature": sign_request_result["X-Worker-Signature"],
+            "X-Worker-Timestamp": sign_request_result["X-Worker-Timestamp"],
+            "X-Worker-Address": sign_request_result["X-Worker-Address"],
+            "X-Worker-Public-Key": sign_request_result["X-Worker-Public-Key"]
+        }
+
+        print('auth_headers>>', auth_headers)
         
         # Mark task complete
         await client.post(
-            f"{callback_webhook}",
-            headers={"X-Worker-Signature": sign_request()["X-Worker-Signature"]},
+            f"{callback_webhook}?task_id={task_id}",
+            headers=auth_headers,
             json={
                 "proof": {
                     "verified": True
@@ -112,15 +127,18 @@ def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optio
     
     # Sign with Starknet private key
     r, s = message_signature(msg_hash=message_hash, priv_key=STARKNET_PRIVATE_KEY)
+
+    # generate worker Starknet address from private key
+    starknet_public_key = private_to_stark_key(STARKNET_PRIVATE_KEY)
     
     # Combine r and s into single signature string (hex format)
     signature = f"{r:064x}{s:064x}"  # 64 hex chars each for r and s
     
     return {
-        # "X-Worker-Address": address, # TODO: verify that i don't need this
+        "X-Worker-Address": str(STARKNET_ADDRESS), # TODO: verify that i don't need this
         "X-Worker-Timestamp": str(timestamp),
         "X-Worker-Signature": signature,
-        # "X-Worker-Public-Key": str(self.public_key) # TODO: verify that i don't need this
+        "X-Worker-Public-Key": str(starknet_public_key) # TODO: verify that i don't need this
     }
 
 def _hash_message(message: str) -> int:
