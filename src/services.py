@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import time
 from typing import Optional, Dict
@@ -13,6 +14,7 @@ load_dotenv()
 STARKNET_PRIVATE_KEY_STR = os.getenv("STARKNET_PRIVATE_KEY")
 STARKNET_ADDRESS = os.getenv("STARKNET_ADDRESS")
 HUB_API_URL = os.getenv("HUB_API_URL")
+HUB_API_TIMEOUT = os.getenv("HUB_API_TIMEOUT", 10) # Default to 10 seconds
 
 if not STARKNET_PRIVATE_KEY_STR:
     raise ValueError("No starknet private key.")
@@ -29,18 +31,19 @@ STARKNET_PRIVATE_KEY = int(STARKNET_PRIVATE_KEY_STR, 16)
 async def process_task(task_id: str, callback_webhook: str, payload: dict):
     """Process DNS update task"""
     # Get task details from API
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=float(HUB_API_TIMEOUT)) as client:
         # Get domain credentials (encrypted)
+        credentials_url = f"{HUB_API_URL}/workers/internal/tasks/cred/{task_id}"
         _response = await client.get(
-            f"{HUB_API_URL}/workers/internal/tasks/cred/{task_id}",
-            headers={"X-Worker-Signature": sign_request()["X-Worker-Signature"]}
+            credentials_url,
+            headers=sign_request(method='GET', path=credentials_url)
         )
         encrypted_credentials = _response.json()
     
-        # Decrypt credentials
+        # TODO: Decrypt credentials
         # credentials = decrypt_credentials(encrypted_credentials)
         credentials = encrypted_credentials
-        print('credentials', credentials)
+        # print('credentials', credentials)
         
         # Update DNS based on provider
         if payload['dns_provider'] == 'cloudflare':
@@ -54,14 +57,13 @@ async def process_task(task_id: str, callback_webhook: str, payload: dict):
                 payload
             )
 
-        sign_request_result = sign_request(method='POST')
+        request_body={
+                "proof": {
+                    "verified": True
+                    }
+                }
 
-        auth_headers = {
-            "X-Worker-Signature": sign_request_result["X-Worker-Signature"],
-            "X-Worker-Timestamp": sign_request_result["X-Worker-Timestamp"],
-            "X-Worker-Address": sign_request_result["X-Worker-Address"],
-            "X-Worker-Public-Key": sign_request_result["X-Worker-Public-Key"]
-        }
+        auth_headers = sign_request(method='POST', path=callback_webhook, body=json.dumps(request_body))
 
         print('auth_headers>>', auth_headers)
         
@@ -69,11 +71,7 @@ async def process_task(task_id: str, callback_webhook: str, payload: dict):
         await client.post(
             f"{callback_webhook}?task_id={task_id}",
             headers=auth_headers,
-            json={
-                "proof": {
-                    "verified": True
-                    }
-                }
+            json=request_body
         )
 
 async def update_cloudflare(creds, payload):
@@ -124,6 +122,9 @@ def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optio
     
     # Hash the message
     message_hash = _hash_message(message)
+
+    print("message", message)
+    print("message_hash", message_hash)
     
     # Sign with Starknet private key
     r, s = message_signature(msg_hash=message_hash, priv_key=STARKNET_PRIVATE_KEY)
