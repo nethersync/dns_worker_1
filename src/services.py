@@ -43,7 +43,6 @@ async def process_task(task_id: str, callback_webhook: str, payload: dict):
         # TODO: Decrypt credentials
         # credentials = decrypt_credentials(encrypted_credentials)
         credentials = encrypted_credentials
-        # print('credentials', credentials)
         
         # Update DNS based on provider
         if payload['dns_provider'] == 'cloudflare':
@@ -64,8 +63,6 @@ async def process_task(task_id: str, callback_webhook: str, payload: dict):
                 }
 
         auth_headers = sign_request(method='POST', path=callback_webhook, body=json.dumps(request_body))
-
-        print('auth_headers>>', auth_headers)
         
         # Mark task complete
         await client.post(
@@ -122,9 +119,6 @@ def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optio
     
     # Hash the message
     message_hash = _hash_message(message)
-
-    print("message", message)
-    print("message_hash", message_hash)
     
     # Sign with Starknet private key
     r, s = message_signature(msg_hash=message_hash, priv_key=STARKNET_PRIVATE_KEY)
@@ -144,7 +138,7 @@ def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optio
 
 def _hash_message(message: str) -> int:
     """Hash message using Pedersen hash (Starknet compatible)"""
-    message_bytes = message.encode('utf-8')    
+    message_bytes = message.replace(" ", "").encode('utf-8')    
     sha_hash = hashlib.sha256(message_bytes).digest()    
     message_hash = int.from_bytes(sha_hash[:31], 'big')  # Use 31 bytes to stay within felt bounds
     return message_hash
