@@ -10,6 +10,11 @@ venv.bak/
 *.DS_Store
 .pytest_cache/
 
+# Logs
+*.log
+*.log.*
+logs/
+
 # IDE / OS specific
 .vscode/
 *.swp

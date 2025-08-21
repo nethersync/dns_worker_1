@@ -30,3 +30,4 @@ poethepoet = "^0.34.0"
 
 [tool.poe.tasks]
 dev = "uvicorn src.main:app --reload"
+dev-with-logs = "uvicorn src.main:app --reload 2>&1 | tee -a dns_worker.log"
