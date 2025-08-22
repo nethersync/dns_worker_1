@@ -339,20 +339,23 @@ async def update_route53(creds, payload):
     # TODO: Implement Route53 DNS update
     raise NotImplementedError("Route53 DNS update not implemented yet")
 
+
+async def update_namecheap(creds, payload):
+    """Update namecheap DNS"""
+    logger.warning("namecheap DNS update called but not implemented yet", extra={
+        'domain': payload.get('name'),
+        'subdomain': payload.get('subdomain'),
+        'record_type': payload.get('record_type')
+    })
+    # TODO: Implement namecheap DNS update
+    raise NotImplementedError("namecheap DNS update not implemented yet")
+
 async def register_on_chain():
     """Register agent on Starknet"""
     logger.warning("On-chain registration called but not implemented yet")
     # TODO: Implement Starknet contract registration
     raise NotImplementedError("On-chain registration not implemented yet")
 
-def decrypt_credentials(cipher: dict):
-    """Decrypt credentials (placeholder implementation)"""
-    logger.warning("Credential decryption called but not implemented yet", extra={
-        'cipher_keys': list(cipher.keys()) if cipher else []
-    })
-    # TODO: Implement proper credential decryption
-    logger.debug("Returning unencrypted credentials (placeholder)")
-    return cipher
 
 def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optional[int]=None) -> Dict[str, str]:
     """
