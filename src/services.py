@@ -3,12 +3,13 @@ import json
 import logging
 import os
 import time
-from typing import Optional, Dict
+from typing import Optional, Dict, Tuple
+from fastapi import Request
 import httpx
 from cloudflare import Cloudflare
 from pydantic import BaseModel
 
-from starknet_py.hash.utils import message_signature, private_to_stark_key
+from starknet_py.hash.utils import message_signature, private_to_stark_key, verify_message_signature
 from dotenv import load_dotenv 
 
 load_dotenv()
@@ -147,7 +148,6 @@ async def process_task(task_id: str, callback_webhook: str, payload: dict):
             json_body = json.dumps(request_body, sort_keys=True, separators=(',', ':'))
             auth_headers = sign_request(method='POST', path=callback_webhook, body=json_body)
             
-            # Use the same JSON string for both signature and transmission
             auth_headers['Content-Type'] = 'application/json'
             
             callback_response = await client.post(
@@ -401,14 +401,108 @@ def sign_request(method: str="GET", path: str="", body: str="", timestamp: Optio
     logger.debug(f"Final signature length: {len(signature)} characters")
     
     headers = {
-        "X-Worker-Address": str(STARKNET_ADDRESS), # TODO: verify that i don't need this
+        "X-Worker-Address": str(STARKNET_ADDRESS), 
         "X-Worker-Timestamp": str(timestamp),
         "X-Worker-Signature": signature,
-        "X-Worker-Public-Key": str(starknet_public_key) # TODO: verify that i don't need this
+        "X-Worker-Public-Key": str(starknet_public_key)
     }
     
     logger.debug(f"Generated authentication headers for {method} {path}")
     return headers
+
+
+
+class SignatureVerificationError(Exception):
+    pass
+
+
+async def verify_hub_auth(request: Request) -> Tuple[str, Dict]:
+    """
+    Verify worker signature and return worker address and metadata
+    
+    Returns:
+        Tuple of (worker_address, verification_metadata)
+    """
+    # Extract signature headers
+    hub_address = request.headers.get("X-Hub-Address")
+    timestamp_str = request.headers.get("X-Hub-Timestamp")
+    signature = request.headers.get("X-Hub-Signature")
+    public_key_str = request.headers.get("X-Hub-Public-Key")
+    
+    if not all([hub_address, timestamp_str, signature, public_key_str]):
+        raise SignatureVerificationError("Missing required signature headers")
+    
+    # At this point, we know all values are not None due to the check above
+    assert hub_address is not None
+    assert timestamp_str is not None
+    assert signature is not None
+    assert public_key_str is not None
+    
+    try:
+        timestamp = int(timestamp_str)
+        public_key = int(public_key_str)
+        
+        # Extract r and s from combined signature (128 hex chars total)
+        if len(signature) != 128:
+            raise ValueError("Invalid signature length")
+            
+        # Convert hex signature to list of integers for verify_message_signature
+        # Split into r and s components (64 chars each)
+        r_hex = signature[:64]
+        s_hex = signature[64:]
+        signature_list = [int(r_hex, 16), int(s_hex, 16)]
+            
+    except ValueError as e:
+        print('error', e)
+        raise SignatureVerificationError("Invalid signature header format")
+            
+    # Reconstruct message that was signed
+    method = request.method
+    path = str(request.base_url).rstrip("/") + request.url.path
+    
+    # Get request body
+    body = ""
+    if method in ["POST", "PUT", "PATCH"]:
+        body_bytes = await request.body()
+        if body_bytes:
+            try:
+                # Attempt to parse as JSON and canonicalize
+                json_body = json.loads(body_bytes.decode('utf-8'))
+                body = json.dumps(json_body, sort_keys=True, separators=(',', ':'))
+            except json.JSONDecodeError:
+                # If not JSON, use the raw body string
+                body = body_bytes.decode('utf-8')
+    
+    message_parts = [
+        method.upper(),
+        path,
+        str(timestamp),
+        body
+    ]
+    message = "|".join(message_parts)
+    message_hash = _hash_message(message)
+    
+    try:
+        is_valid = verify_message_signature(msg_hash=message_hash, signature=signature_list, public_key=public_key)
+    except Exception as e:
+        logger.error(f"Signature verification failed for hub {hub_address}: {str(e)}")
+        raise SignatureVerificationError(f"Signature verification failed: {str(e)}")
+    
+    if not is_valid:
+        logger.warning(f"Invalid signature for hub {hub_address}")
+        raise SignatureVerificationError("Invalid signature")
+    
+    current_time = int(time.time())
+    logger.info(f"Successfully verified hub signature for {hub_address}")
+    
+    # Return agent info and metadata
+    return hub_address, {
+        "verified_at": current_time,
+        "public_key": public_key,
+        "signature": signature
+    }
+
+
 
 def _hash_message(message: str) -> int:
     """Hash message using Pedersen hash (Starknet compatible)"""
