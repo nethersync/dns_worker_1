@@ -1,7 +1,7 @@
 from typing import Dict, Optional
 from cloudflare import Cloudflare
 
-from ..schema import APICredentials, DNSPayload   
+from ..schemas import APICredentials, DNSPayload   
 
 from ..logging_config import configure_from_environment, get_logger
 
